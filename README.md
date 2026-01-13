@@ -12,42 +12,6 @@ This repository provides production-ready tools and documentation for:
 - **Vulnerability Management** - CVE tracking with CVSS-based risk prioritization
 - **Performance Metrics** - KPI tracking (MTTD, MTTR, alert quality)
 
-## Repository Structure
-
-```
-├── automation/              # SOC automation scripts
-│   ├── alert_tagger.py      # Auto-assign severity & MITRE ATT&CK tags
-│   ├── incident_timeline.py # Generate event timelines from logs
-│   ├── brute_force_detector.py
-│   └── suspicious_ip_checker.py
-│
-├── threat-intel/            # Threat intelligence enrichment
-│   ├── ip_reputation_check.py
-│   └── threat_intel_report.md
-│
-├── detection-rules/         # Sigma-style detection rules
-│   ├── sigma_bruteforce.yml
-│   └── sigma_phishing.yml
-│
-├── email-analysis/          # Phishing detection toolkit
-│   ├── header_parser.py     # SPF/DKIM/DMARC validation
-│   └── email_header_analysis.md
-│
-├── vulnerability-management/
-│   ├── vulnerability_scan_report.md  # CVE examples
-│   └── risk_prioritization.md        # CVSS scoring
-│
-├── siem/                    # SIEM correlation rules
-│   ├── correlation_rules.md
-│   └── alert_definitions.md
-│
-├── incident-response/       # Incident templates
-├── mitre-mapping/          # ATT&CK technique mappings
-├── metrics/                # SOC KPIs (MTTD, MTTR, FPR)
-├── handover/               # Shift handover templates
-└── logs/                   # Sample data for testing
-```
-
 ## Quick Start
 
 ### Prerequisites
