@@ -1,0 +1,12 @@
+{
+  "title": "Brute Force Attack Detected",
+  "description": "Multiple failed SSH login attempts detected from external IP, followed by successful authentication",
+  "timestamp": "2026-01-14T10:30:00Z",
+  "source_ip": "198.51.100.23",
+  "dest_host": "web-server-01",
+  "user": "admin",
+  "failed_attempts": 12,
+  "asset_criticality": "high",
+  "rule_name": "SSH Brute Force Detection",
+  "event_type": "authentication"
+}

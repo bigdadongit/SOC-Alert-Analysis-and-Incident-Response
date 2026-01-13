@@ -1,0 +1,236 @@
+title: Phishing Email Detection via Header Analysis
+id: f9e8d7c6-b5a4-3210-9876-543210fedcba
+status: stable
+description: Detects potential phishing emails by analyzing email headers for authentication failures (SPF, DKIM, DMARC), sender mismatches, suspicious domains, and social engineering indicators.
+author: SOC Detection Engineering Team
+date: 2026/01/14
+modified: 2026/01/14
+tags:
+  - attack.initial_access
+  - attack.t1566.001  # Phishing: Spearphishing Attachment
+  - attack.t1566.002  # Phishing: Spearphishing Link
+  - attack.t1598       # Phishing for Information
+references:
+  - https://attack.mitre.org/techniques/T1566/001/
+  - https://attack.mitre.org/techniques/T1566/002/
+  - https://attack.mitre.org/techniques/T1598/
+logsource:
+  product: email_gateway
+  service: email_security
+  category: email
+detection:
+  # Authentication failures
+  auth_fail:
+    spf_result|contains:
+      - 'fail'
+      - 'softfail'
+    OR
+    dkim_result: 'fail'
+    OR
+    dmarc_result: 'fail'
+  
+  # Sender mismatch (From vs Reply-To or Return-Path)
+  sender_mismatch:
+    from_domain: '*'
+    reply_to_domain: '*'
+    condition: from_domain != reply_to_domain
+  
+  # Suspicious domain patterns
+  suspicious_domain:
+    from_domain|contains:
+      - 'paypa1'          # Typosquatting
+      - 'amaz0n'
+      - 'g00gle'
+      - 'micr0soft'
+      - '-verify'
+      - '-secure'
+      - '-account'
+      - '-support'
+      - '.tk'             # Free TLD
+      - '.ml'
+      - '.ga'
+      - '.cf'
+  
+  # Social engineering keywords in subject
+  urgent_subject:
+    subject|contains:
+      - 'urgent'
+      - 'action required'
+      - 'verify your account'
+      - 'suspended'
+      - 'unusual activity'
+      - 'confirm your identity'
+      - 'click here'
+      - 'expire'
+      - 'limited time'
+      - 'security alert'
+      - 'update payment'
+      - 're: invoice'       # Fake invoice/payment
+      - 're: wire transfer'
+  
+  # Malicious attachment types
+  suspicious_attachment:
+    attachment_extension|contains:
+      - '.exe'
+      - '.scr'
+      - '.bat'
+      - '.cmd'
+      - '.vbs'
+      - '.js'
+      - '.jar'
+      - '.hta'
+      - '.iso'
+      - '.lnk'
+      - '.docm'           # Macro-enabled documents
+      - '.xlsm'
+      - '.pptm'
+      - '.zip'            # Password-protected archives
+      - '.rar'
+      - '.7z'
+  
+  # Suspicious URLs in body
+  suspicious_url:
+    body|contains:
+      - 'bit.ly'          # URL shorteners
+      - 'tinyurl.com'
+      - 'goo.gl'
+      - 't.co'
+    OR
+    body|regex: 'https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}'  # IP-based URLs
+  
+  # Free email providers (for corporate impersonation)
+  free_email_provider:
+    from_domain|contains:
+      - 'gmail.com'
+      - 'yahoo.com'
+      - 'hotmail.com'
+      - 'outlook.com'
+      - 'aol.com'
+      - 'protonmail.com'
+      - 'mail.com'
+    condition: sender_impersonation_check == true  # Only flag if sender claims to be from corporate domain
+  
+  # Combined detection logic
+  condition: 
+    (auth_fail and (urgent_subject or suspicious_attachment or suspicious_url)) 
+    or 
+    (sender_mismatch and urgent_subject) 
+    or 
+    (suspicious_domain and (urgent_subject or suspicious_attachment))
+    or
+    (suspicious_attachment and urgent_subject)
+  
+falsepositives:
+  - Legitimate marketing emails with urgent language
+  - Forwarded emails breaking SPF alignment
+  - Mailing lists and newsletters
+  - Automated system notifications with generic language
+  - Legitimate file-sharing services using URL shorteners
+level: high
+fields:
+  - from_address
+  - reply_to_address
+  - return_path
+  - subject
+  - recipient
+  - spf_result
+  - dkim_result
+  - dmarc_result
+  - attachment_names
+  - originating_ip
+  - message_id
+  - timestamp
+notes:
+  - Quarantine email immediately if multiple indicators are present
+  - Analyze URLs and attachments in sandbox environment (do not click or open directly)
+  - Check if recipient clicked links or opened attachments
+  - Search for similar emails across organization
+  - Extract IoCs (domains, IPs, file hashes) and add to threat intelligence
+  - Notify affected users via alternate channel (phone, Slack)
+response:
+  - Quarantine email and prevent delivery to other recipients
+  - Block sender domain and originating IP at email gateway
+  - Scan recipient's endpoint for malware if attachment was opened
+  - Check for credential theft if user clicked link
+  - Create phishing awareness training ticket for affected users
+  - Report phishing domain to registrar and abuse contacts
+tuning:
+  - Whitelist trusted marketing vendors
+  - Adjust urgency keywords based on language/locale
+  - Exclude internal mailing lists from sender mismatch checks
+  - Lower threshold for C-level executives (higher risk targets)
+  - Integrate with user-reported phishing (increase confidence if user also reported)
+mitre_mapping:
+  tactic:
+    - TA0001  # Initial Access
+    - TA0043  # Reconnaissance
+  technique:
+    - T1566.001  # Phishing: Spearphishing Attachment
+    - T1566.002  # Phishing: Spearphishing Link
+    - T1598.002  # Phishing for Information: Spearphishing Attachment
+    - T1598.003  # Phishing for Information: Spearphishing Link
+data_sources:
+  - Email gateway logs
+  - Email security appliance (Proofpoint, Mimecast, etc.)
+  - Office 365/Google Workspace audit logs
+  - User-reported phishing mailbox
+enrichment:
+  - URL reputation check (VirusTotal, URLhaus)
+  - Domain age check (newly registered domains are suspicious)
+  - Sender reputation check (Sender Score, Barracuda)
+  - File hash lookup (VirusTotal, hybrid-analysis)
+  - WHOIS lookup for domain registration details
+  - Historical analysis: Has this sender been flagged before?
+severity_calculation:
+  # Scoring system (cumulative):
+  # - SPF/DKIM/DMARC fail: +30 each
+  # - Sender mismatch: +20
+  # - Suspicious domain: +25
+  # - Urgent subject: +15
+  # - Malicious attachment: +40
+  # - Suspicious URL: +20
+  # - Free email provider (impersonation): +15
+  #
+  # Total >= 80: CRITICAL
+  # Total 60-79: HIGH
+  # Total 40-59: MEDIUM
+  # Total < 40: LOW
+  formula: "sum(indicators)"
+  thresholds:
+    critical: 80
+    high: 60
+    medium: 40
+    low: 0
+playbook:
+  tier1_analyst:
+    - Review email headers using header_parser.py tool
+    - Check authentication results (SPF/DKIM/DMARC)
+    - Analyze subject line and body for social engineering
+    - Verify sender domain legitimacy (WHOIS, domain age)
+    - Search for similar emails in past 30 days
+    - Quarantine if 2+ high-confidence indicators present
+  tier2_analyst:
+    - Detonate attachments in sandbox (ANY.RUN, Joe Sandbox)
+    - Analyze URLs for phishing kits or credential harvesting pages
+    - Check if credentials were submitted (coordinate with recipient)
+    - Review recipient's email rules for forwarding or auto-delete rules
+    - Scan recipient endpoint with EDR for IoCs
+    - Escalate to incident response if compromise confirmed
+  incident_response:
+    - Force password reset for affected users
+    - Revoke active sessions for compromised accounts
+    - Review email logs for lateral phishing (attacker using compromised account)
+    - Check for email forwarding rules or mailbox delegation changes
+    - Analyze authentication logs for suspicious logins
+    - Implement domain block at DNS/firewall level
+detection_gaps:
+  - Image-based phishing (text in images, not parseable)
+  - QR code phishing (QRishing)
+  - Conversation hijacking (replying to legitimate threads)
+  - Compromised legitimate accounts (passes all auth checks)
+  - Delayed activation links (safe at scan time, malicious later)
+improvements:
+  - Integrate with SOAR for automated quarantine and user notification
+  - Implement machine learning for behavioral analysis
+  - Add user training metrics (who repeatedly clicks phishing links)
+  - Deploy email authentication dashboard for real-time monitoring

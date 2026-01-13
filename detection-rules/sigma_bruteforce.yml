@@ -1,0 +1,96 @@
+title: SSH Brute Force Attack Detection
+id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+status: stable
+description: Detects potential SSH brute force attacks by identifying multiple failed login attempts followed by a successful login from the same source IP address within a short time window.
+author: SOC Detection Engineering Team
+date: 2026/01/14
+modified: 2026/01/14
+tags:
+  - attack.credential_access
+  - attack.t1110.001  # Brute Force: Password Guessing
+  - attack.t1078       # Valid Accounts
+references:
+  - https://attack.mitre.org/techniques/T1110/001/
+  - https://attack.mitre.org/techniques/T1078/
+logsource:
+  product: linux
+  service: auth
+  category: authentication
+detection:
+  # Define failed authentication attempts
+  failed_auth:
+    action: 'failed'
+    service: 'sshd'
+    message|contains:
+      - 'Failed password'
+      - 'authentication failure'
+      - 'Invalid user'
+  
+  # Define successful authentication
+  successful_auth:
+    action: 'success'
+    service: 'sshd'
+    message|contains:
+      - 'Accepted password'
+      - 'Accepted publickey'
+  
+  # Correlation condition
+  condition: failed_auth | count(source_ip) >= 5 by source_ip within 10m and successful_auth by source_ip within 15m
+  
+  # Timeframe for correlation
+  timeframe: 15m
+  
+falsepositives:
+  - Legitimate users mistyping passwords multiple times
+  - Automated scripts with incorrect credentials (e.g., monitoring tools)
+  - Password managers with outdated credentials
+  - Service accounts with misconfigured authentication
+level: high
+fields:
+  - source_ip
+  - username
+  - destination_host
+  - timestamp
+  - failed_attempts_count
+notes:
+  - Investigate the source IP using threat intelligence feeds
+  - Check if the username is a valid account in the organization
+  - Review successful login activity for signs of lateral movement
+  - Consider implementing account lockout policies after 3-5 failed attempts
+  - Enable multi-factor authentication (MFA) to prevent credential-based attacks
+response:
+  - Block source IP at firewall if confirmed malicious
+  - Force password reset for affected user accounts
+  - Review logs for any actions taken by attacker post-authentication
+  - Create incident ticket and escalate to Tier 2 if compromise confirmed
+tuning:
+  - Adjust failed_attempts threshold based on organizational baseline (default: 5)
+  - Modify timeframe to match typical attack patterns (default: 10 minutes)
+  - Whitelist known IP ranges for administrative access
+  - Exclude service accounts that legitimately generate failed login attempts
+mitre_mapping:
+  tactic:
+    - TA0006  # Credential Access
+    - TA0001  # Initial Access
+  technique:
+    - T1110.001  # Brute Force: Password Guessing
+    - T1078      # Valid Accounts
+data_sources:
+  - Authentication logs
+  - System logs (auth.log, secure, syslog)
+  - SIEM correlation engine
+enrichment:
+  - Threat intelligence lookup for source IP
+  - Geolocation check for impossible travel
+  - User behavior analytics (UBA) for anomaly detection
+  - Check EDR for endpoint compromise indicators
+severity_calculation:
+  # Risk score = (failed_attempts × 2) + (successful_login ? 30 : 0) + (external_ip ? 20 : 0)
+  # Score >= 70: HIGH
+  # Score 40-69: MEDIUM
+  # Score < 40: LOW
+  formula: "(failed_attempts × 2) + (successful_login × 30) + (external_ip × 20)"
+  thresholds:
+    high: 70
+    medium: 40
+    low: 0
